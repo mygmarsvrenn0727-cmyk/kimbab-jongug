@@ -1,20 +1,11 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { endSession, submitCredentials } from '@/back-end/auth-actions';
 import Link from 'next/link';
-import { books, levels, type Level, type Book } from '@/data/books';
+import { books, levels, type Level, type Book } from '@/front-end/books';
 
-type Account = { name: string; email: string; salt: string; hash: string };
-async function passwordHash(password: string, salt: string) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' }, key, 256);
-  return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
-}
-
-export default function ReadingApp({ screen = 'login' }: { screen?: 'login' | 'library' }) {
-  const router = useRouter();
-  const [user, setUser] = useState<string | null>(null);
+export default function ReadingApp({ user }: { user?: string }) {
   const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,68 +19,52 @@ export default function ReadingApp({ screen = 'login' }: { screen?: 'login' | 'l
   const [finished, setFinished] = useState<string[]>([]);
 
   useEffect(() => {
-    if (screen !== 'library') return;
+    // Remove authentication data left by the browser-only demo.
     try {
-      const session = JSON.parse(sessionStorage.getItem('readbook-session') ?? 'null');
-      if (typeof session?.name === 'string' && session.name.trim()) {
-        setUser(session.name);
-      } else {
-        router.replace('/');
-      }
+      localStorage.removeItem('readbook-accounts');
+      sessionStorage.removeItem('readbook-session');
     } catch {
-      router.replace('/');
+      // Storage may be disabled.
     }
-  }, [screen, router]);
+  }, []);
 
-  function signIn(name: string) {
-    sessionStorage.setItem('readbook-session', JSON.stringify({ name }));
-    router.push('/library');
-  }
-
-  function signOut() {
-    sessionStorage.removeItem('readbook-session');
-    setUser(null);
-    setBook(null);
-    setFinished([]);
-    router.replace('/');
+  async function logout() {
+    setError('');
+    setBusy(true);
+    try {
+      const error = await endSession();
+      if (error) setError(error);
+      else window.location.replace('/');
+    } catch {
+      setError('Системээс гарч чадсангүй. Дахин оролдоно уу.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(''); setBusy(true);
+    event.preventDefault();
+    setError('');
+    setBusy(true);
     const data = new FormData(event.currentTarget);
-    const email = String(data.get('email')).trim().toLowerCase();
-    const password = String(data.get('password'));
-    const name = String(data.get('name') ?? '').trim();
     try {
-      const accounts: Account[] = JSON.parse(localStorage.getItem('readbook-accounts') ?? '[]');
-      const existing = accounts.find(a => a.email === email);
-      if (register) {
-        if (!name) { setError('Нэрээ оруулна уу.'); return; }
-        if (existing) { setError('Энэ имэйл бүртгэлтэй байна. Нэвтрэх хэсгийг сонгоно уу.'); return; }
-        const salt = crypto.randomUUID();
-        const account = { name, email, salt, hash: await passwordHash(password, salt) };
-        localStorage.setItem('readbook-accounts', JSON.stringify([...accounts, account]));
-        signIn(name);
-      } else {
-        if (!existing || await passwordHash(password, existing.salt) !== existing.hash) {
-          setError('Имэйл эсвэл нууц үг буруу байна. Шинэ хэрэглэгч бол бүртгүүлнэ үү.'); return;
-        }
-        signIn(existing.name);
-      }
-    } catch { setError('Бүртгэлийг хадгалж чадсангүй. Browser-ийн local storage зөвшөөрлийг шалгана уу.'); }
-    finally { setBusy(false); }
+      const error = await submitCredentials(register, data);
+      if (error) setError(error);
+      else window.location.replace('/library');
+    } catch {
+      setError('Үйлчилгээ түр боломжгүй байна. Дараа дахин оролдоно уу.');
+    } finally {
+      setBusy(false);
+    }
   }
-  function openBook(selected: Book) { setBook(selected); setPage(0); setTranslation(false); setWordTranslation(false); window.scrollTo(0, 0); }
 
-  if (screen === 'library' && !user) {
-    return <main className="reader" role="status">Номын санг нээж байна…</main>;
-  }
+  function openBook(selected: Book) { setBook(selected); setPage(0); setTranslation(false); setWordTranslation(false); window.scrollTo(0, 0); }
 
   return <div className="app-shell">
     <header className="header">
       <Link className="brand" href={user ? "/library" : "/"} aria-label="ReadBook нүүр"><span className="brand-icon">책</span> readbook<span className="brand-dot">.</span></Link>
       <span className="header-caption">Нэг үлгэр. Нэг шинэ ертөнц.</span>
-      {user && <div className="user-menu"><span>Сайн уу, {user}</span><button className="text-button" onClick={signOut}>Гарах ↗</button></div>}
+      {user && <div className="user-menu"><span>Сайн уу, {user}</span><button className="text-button" onClick={logout} disabled={busy}>{busy ? 'Түр хүлээнэ үү…' : 'Гарах ↗'}</button>{error && <span className="error" role="alert">{error}</span>}</div>}
       {!user && <span className="language">한국어 · Монгол</span>}
     </header>
     {!user ? <main className="auth-layout">
@@ -104,16 +79,16 @@ export default function ReadingApp({ screen = 'login' }: { screen?: 'login' | 'l
         <span className="eyebrow">ТАНЫ БЯЦХАН НОМЫН САН</span>
         <h2>{register ? 'Аяллаа эхлүүлье' : 'Тавтай морилно уу'}</h2>
         <p>{register ? 'Бүртгэлээ үүсгээд анхны үлгэрээ сонгоорой.' : 'Нэвтрээд үлгэрийн ертөнцөөр аялаарай.'}</p>
-        <div className="auth-tabs"><button className={!register ? 'active' : ''} onClick={() => { setRegister(false); setError(''); }}>Нэвтрэх</button><button className={register ? 'active' : ''} onClick={() => { setRegister(true); setError(''); }}>Бүртгүүлэх</button></div>
+        <div className="auth-tabs"><button className={!register ? 'active' : ''} disabled={busy} onClick={() => { setRegister(false); setError(''); }}>Нэвтрэх</button><button className={register ? 'active' : ''} disabled={busy} onClick={() => { setRegister(true); setError(''); }}>Бүртгүүлэх</button></div>
         <form onSubmit={submit} key={String(register)}>
           {register && <label>Таны нэр<input name="name" placeholder="Нэрээ оруулна уу" autoComplete="name" maxLength={50} required /></label>}
-          <label>Имэйл хаяг<input name="email" type="email" placeholder="hello@example.com" autoComplete="email" required /></label>
-          <label>Нууц үг<input name="password" type="password" placeholder="Хамгийн багадаа 8 тэмдэгт" autoComplete={register ? 'new-password' : 'current-password'} minLength={8} required /></label>
+          <label>Имэйл хаяг<input name="email" type="email" placeholder="hello@example.com" autoComplete="email" maxLength={254} required /></label>
+          <label>Нууц үг<input name="password" type="password" placeholder="Хамгийн багадаа 8 тэмдэгт" autoComplete={register ? 'new-password' : 'current-password'} minLength={8} maxLength={72} required /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="primary submit" disabled={busy}>{busy ? 'Түр хүлээнэ үү…' : register ? 'Бүртгүүлээд эхлэх →' : 'Нэвтрэх →'}</button>
         </form>
-        <p className="switch-copy">{register ? 'Бүртгэлтэй юу?' : 'Анх удаа зочилж байна уу?'} <button className="text-button" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Нэвтрэх' : 'Бүртгүүлэх'}</button></p>
-        <div className="demo-note">ⓘ Туршилтын хувилбар · Бүртгэл зөвхөн энэ browser-т хадгалагдана. Туршилтын нууц үг ашиглаарай.</div>
+        <p className="switch-copy">{register ? 'Бүртгэлтэй юу?' : 'Анх удаа зочилж байна уу?'} <button className="text-button" disabled={busy} onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Нэвтрэх' : 'Бүртгүүлэх'}</button></p>
+        <div className="demo-note">ⓘ Бүртгэлтэй имэйл, нууц үгээрээ өөр төхөөрөмжөөс нэвтрэх боломжтой.</div>
       </div></section>
     </main> : book ? <main className="reader">
       <button className="text-button" onClick={() => setBook(null)}>← Номын сан руу</button>

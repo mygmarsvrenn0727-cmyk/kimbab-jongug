@@ -15,9 +15,9 @@ http://localhost:3000 хаягаар нээнэ. Эхлээд «Бүртгүүл
 
 - `app/page.tsx`: нэвтрэх / бүртгүүлэх хуудас (`/`)
 - `app/library/page.tsx`: нэвтэрсний дараах номын сан (`/library`)
-- `components/reading-app.tsx`: бүртгэл, номын сан, уншигч
-- `data/books.ts`: солонгос эх, монгол орчуулгатай зургаан жишээ үлгэр
-- `app/globals.css`: responsive загвар
+- `front-end/reading-app.tsx`: бүртгэл, номын сан, уншигч
+- `front-end/books.ts`: солонгос эх, монгол орчуулгатай зургаан жишээ үлгэр
+- `front-end/globals.css`: responsive загвар
 
 ## Энэ хувилбарын хязгаар
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import './globals.css';
+import '@/front-end/globals.css';
 export const metadata: Metadata = {
   title: 'ReadBook — Үлгэрээр солонгос хэл суръя',
   description: 'Солонгос үлгэрийн ном сонгон уншиж, монгол орчуулгатай танилцаарай.',
