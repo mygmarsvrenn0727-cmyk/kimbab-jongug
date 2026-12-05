@@ -1,4 +1,3 @@
-// Суралцагчдад зориулсан дэлгэрүүлсэн найруулгууд. Албан ёсны TOPIK ангилал биш.
 export const levels = [
   { id: 'Easy', label: 'Easy', name: 'Хялбар', description: 'Богино өгүүлбэр · энгийн үгс · -아요/어요' },
   { id: 'Normal', label: 'Normal', name: 'Дунд', description: 'Өнгөрсөн цаг · үйлдлийн холбоос · шалтгаан' },
